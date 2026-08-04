@@ -1,0 +1,10 @@
+{
+  "stocks": [
+    { "code": "510300", "market": "sh", "name": "沪深300ETF" },
+    { "code": "510500", "market": "sh", "name": "中证500ETF" },
+    { "code": "159915", "market": "sz", "name": "创业板ETF" }
+  ],
+  "pollInterval": 2,
+  "displayMode": "dot",
+  "bossKeyEnabled": true
+}

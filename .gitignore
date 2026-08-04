@@ -1,0 +1,7 @@
+.build/
+StockBar.app/
+Reports/
+Research/
+StockBarData/
+*.sqlite
+*.db

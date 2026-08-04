@@ -1,0 +1,45 @@
+name: Bug report
+description: Report a reproducible bug in StockBar
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Do not attach private watchlists, reports, SQLite files, or personal financial data.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps To Reproduce
+      description: List the smallest steps that reproduce the issue.
+      placeholder: |
+        1. Open StockBar
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS Version
+      placeholder: "macOS 14.5"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: StockBar Version / Commit
+      placeholder: "commit SHA or release version"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant Logs
+      description: Remove private data before pasting logs.
+      render: text
