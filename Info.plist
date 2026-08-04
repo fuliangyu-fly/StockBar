@@ -8,6 +8,8 @@
     <string>com.stockbar.app</string>
     <key>CFBundleName</key>
     <string>StockBar</string>
+    <key>CFBundleIconFile</key>
+    <string>StockBar</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleVersion</key>

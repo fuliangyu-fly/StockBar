@@ -19,8 +19,10 @@ jobs:
       - name: Prepare Bundle
         run: |
           mkdir -p dist/StockBar.app/Contents/MacOS
+          mkdir -p dist/StockBar.app/Contents/Resources
           cp Info.plist dist/StockBar.app/Contents/Info.plist
           cp .build/release/StockBar dist/StockBar.app/Contents/MacOS/StockBar
+          cp Assets/StockBar.icns dist/StockBar.app/Contents/Resources/StockBar.icns
           ditto -c -k --sequesterRsrc --keepParent dist/StockBar.app StockBar-macOS.zip
 
       - name: Create Release

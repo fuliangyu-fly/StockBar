@@ -32,6 +32,7 @@ enum AppStoragePaths {
         let parent = bundleURL.deletingLastPathComponent()
         let sourcePath = sourceRootDirectory()?.standardizedFileURL.path
         let parentPath = parent.standardizedFileURL.path
+        guard !FileManager.default.fileExists(atPath: parent.appendingPathComponent("Package.swift").path) else { return nil }
         guard parentPath != sourcePath else { return nil }
         guard !parentPath.contains("/.build/") else { return nil }
         return parent.appendingPathComponent("StockBarData", isDirectory: true)
