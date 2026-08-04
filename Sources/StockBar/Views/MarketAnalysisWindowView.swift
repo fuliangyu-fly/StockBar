@@ -1348,18 +1348,21 @@ struct MarketAnalysisWindowView: View {
 
     private var sectorHeatmapPanel: some View {
         AnalysisPanel(title: "板块热力图") {
-            let sectors = Array(analysis.sectorStrengthScores.prefix(30))
-            if sectors.isEmpty {
+            let rows = sectorTreemapRows()
+            if rows.isEmpty {
                 EmptyAnalysisRow(text: "板块热力图等待数据")
             } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
-                    ForEach(sectors) { sector in
-                        HeatmapTile(
-                            title: sector.name,
-                            value: String(format: "%+.2f%%", sector.changePct),
-                            subvalue: "\(sector.score)",
-                            tint: heatmapColor(changePct: sector.changePct, score: sector.score)
-                        )
+                VStack(alignment: .leading, spacing: 10) {
+                    SectorTreemapView(rows: rows)
+                        .frame(height: 320)
+                    HStack(spacing: 8) {
+                        Text("面积按成交额/热度权重，颜色按涨跌和强度。")
+                            .font(.system(size: 10))
+                            .foregroundColor(.secondary)
+                        Spacer()
+                        Text("红强绿弱")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundColor(.secondary)
                     }
                 }
             }
@@ -2549,6 +2552,34 @@ struct MarketAnalysisWindowView: View {
         return []
     }
 
+    private func sectorTreemapRows() -> [SectorTreemapRow] {
+        let sectorMap = Dictionary(uniqueKeysWithValues: (analysis.industrySectors + analysis.conceptSectors).map { ($0.id, $0) })
+        return analysis.sectorStrengthScores.prefix(36).map { score in
+            let sector = sectorMap[score.id]
+            let amount = max(sector?.amount ?? 0, 0)
+            let amountWeight = amount > 0 ? sqrt(amount / 100_000_000) : 0
+            let scoreWeight = Double(max(score.score, 1)) / 12
+            let weight = max(1, amountWeight + scoreWeight)
+            let subtitle: String
+            if amount > 0 {
+                subtitle = formatAmount(amount)
+            } else if let inflow = score.mainNetInflow {
+                subtitle = formatSignedAmount(inflow)
+            } else {
+                subtitle = "评分 \(score.score)"
+            }
+            return SectorTreemapRow(
+                id: score.id,
+                title: score.name,
+                value: String(format: "%+.2f%%", score.changePct),
+                subtitle: subtitle,
+                weight: weight,
+                changePct: score.changePct,
+                score: score.score
+            )
+        }
+    }
+
     private func usHistorySummary(_ histories: [GlobalMarketHistory]) -> String {
         let sorted = histories.sorted { ($0.changePct30d ?? -999) > ($1.changePct30d ?? -999) }
         guard let leader = sorted.first, let laggard = sorted.last else {
@@ -2658,6 +2689,159 @@ private struct HeatmapTile: View {
                 .stroke(tint.opacity(0.18), lineWidth: 1)
         )
         .cornerRadius(7)
+    }
+}
+
+private struct SectorTreemapRow: Identifiable {
+    let id: String
+    let title: String
+    let value: String
+    let subtitle: String
+    let weight: Double
+    let changePct: Double
+    let score: Int
+}
+
+private struct SectorTreemapView: View {
+    let rows: [SectorTreemapRow]
+
+    var body: some View {
+        GeometryReader { proxy in
+            let rects = SectorTreemapLayout.layout(
+                rows: rows,
+                rect: CGRect(origin: .zero, size: proxy.size)
+            )
+            ZStack(alignment: .topLeading) {
+                ForEach(rects) { item in
+                    SectorTreemapTile(row: item.row)
+                        .frame(width: item.rect.width, height: item.rect.height)
+                        .position(x: item.rect.midX, y: item.rect.midY)
+                }
+            }
+        }
+        .background(Color.primary.opacity(0.035))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+private struct SectorTreemapTile: View {
+    let row: SectorTreemapRow
+
+    var body: some View {
+        let color = tileColor
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(row.title)
+                    .font(.system(size: row.weight >= 16 ? 13 : 11, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                Spacer(minLength: 0)
+            }
+            Text(row.value)
+                .font(.system(size: row.weight >= 16 ? 17 : 13, weight: .bold, design: .monospaced))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            if row.weight >= 7 {
+                Text(row.subtitle)
+                    .font(.system(size: 9, design: .monospaced))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .foregroundColor(.secondary)
+            }
+        }
+        .padding(7)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(color.opacity(tileOpacity))
+        .overlay(
+            RoundedRectangle(cornerRadius: 6)
+                .stroke(color.opacity(0.28), lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+
+    private var tileColor: Color {
+        if row.changePct >= 4 || row.score >= 85 { return .red }
+        if row.changePct >= 1.5 || row.score >= 70 { return .orange }
+        if row.changePct <= -3 { return .green }
+        if row.changePct < 0 { return .green.opacity(0.8) }
+        return .blue
+    }
+
+    private var tileOpacity: Double {
+        min(0.24, max(0.08, abs(row.changePct) / 22 + Double(row.score) / 900))
+    }
+}
+
+private struct SectorTreemapRect: Identifiable {
+    let id: String
+    let row: SectorTreemapRow
+    let rect: CGRect
+}
+
+private enum SectorTreemapLayout {
+    static func layout(rows: [SectorTreemapRow], rect: CGRect) -> [SectorTreemapRect] {
+        let sorted = rows.sorted { $0.weight > $1.weight }
+        guard !sorted.isEmpty, rect.width > 0, rect.height > 0 else { return [] }
+        let total = sorted.map(\.weight).reduce(0, +)
+        guard total > 0 else { return [] }
+        return split(sorted, in: rect, total: total)
+    }
+
+    private static func split(_ rows: [SectorTreemapRow], in rect: CGRect, total: Double) -> [SectorTreemapRect] {
+        guard let first = rows.first else { return [] }
+        if rows.count == 1 {
+            return [SectorTreemapRect(id: first.id, row: first, rect: rect.insetBy(dx: 3, dy: 3))]
+        }
+
+        let target = total / 2
+        var groupWeight = 0.0
+        var group: [SectorTreemapRow] = []
+        var rest = rows
+        while let item = rest.first, group.isEmpty || groupWeight + item.weight <= target {
+            group.append(item)
+            groupWeight += item.weight
+            rest.removeFirst()
+        }
+        if rest.isEmpty, group.count > 1, let last = group.popLast() {
+            groupWeight -= last.weight
+            rest.append(last)
+        }
+        guard !group.isEmpty, !rest.isEmpty else {
+            return rows.enumerated().map { index, row in
+                SectorTreemapRect(id: row.id, row: row, rect: fallbackRect(index: index, count: rows.count, rect: rect))
+            }
+        }
+
+        let ratio = groupWeight / total
+        let firstRect: CGRect
+        let secondRect: CGRect
+        if rect.width >= rect.height {
+            let width = rect.width * ratio
+            firstRect = CGRect(x: rect.minX, y: rect.minY, width: width, height: rect.height)
+            secondRect = CGRect(x: rect.minX + width, y: rect.minY, width: rect.width - width, height: rect.height)
+        } else {
+            let height = rect.height * ratio
+            firstRect = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: height)
+            secondRect = CGRect(x: rect.minX, y: rect.minY + height, width: rect.width, height: rect.height - height)
+        }
+        return split(group, in: firstRect, total: groupWeight)
+            + split(rest, in: secondRect, total: total - groupWeight)
+    }
+
+    private static func fallbackRect(index: Int, count: Int, rect: CGRect) -> CGRect {
+        let columns = max(1, Int(ceil(sqrt(Double(count)))))
+        let rows = max(1, Int(ceil(Double(count) / Double(columns))))
+        let width = rect.width / Double(columns)
+        let height = rect.height / Double(rows)
+        let column = index % columns
+        let row = index / columns
+        return CGRect(
+            x: rect.minX + Double(column) * width,
+            y: rect.minY + Double(row) * height,
+            width: width,
+            height: height
+        )
+        .insetBy(dx: 3, dy: 3)
     }
 }
 
