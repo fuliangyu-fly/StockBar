@@ -2554,7 +2554,7 @@ struct MarketAnalysisWindowView: View {
 
     private func sectorTreemapRows() -> [SectorTreemapRow] {
         let sectorMap = Dictionary(uniqueKeysWithValues: (analysis.industrySectors + analysis.conceptSectors).map { ($0.id, $0) })
-        return analysis.sectorStrengthScores.prefix(36).map { score in
+        let scoreRows = analysis.sectorStrengthScores.prefix(36).map { score in
             let sector = sectorMap[score.id]
             let amount = max(sector?.amount ?? 0, 0)
             let amountWeight = amount > 0 ? sqrt(amount / 100_000_000) : 0
@@ -2578,6 +2578,45 @@ struct MarketAnalysisWindowView: View {
                 score: score.score
             )
         }
+        if !scoreRows.isEmpty {
+            return scoreRows
+        }
+
+        let sectorRows = (analysis.industrySectors + analysis.conceptSectors).prefix(36).map { sector in
+            let amount = max(sector.amount, 0)
+            let amountWeight = amount > 0 ? sqrt(amount / 100_000_000) : 0
+            return SectorTreemapRow(
+                id: sector.id,
+                title: sector.name,
+                value: String(format: "%+.2f%%", sector.changePct),
+                subtitle: amount > 0 ? formatAmount(amount) : "板块榜",
+                weight: max(1, amountWeight + abs(sector.changePct) * 2),
+                changePct: sector.changePct,
+                score: Int(min(99, max(1, 50 + sector.changePct * 8)))
+            )
+        }
+        if !sectorRows.isEmpty {
+            return sectorRows
+        }
+
+        let stocks = analysis.distribution.activeStocks + analysis.distribution.strongStocks + analysis.distribution.weakStocks
+        let grouped = Dictionary(grouping: stocks.filter { !$0.industry.isEmpty }, by: \.industry)
+        return grouped.map { industry, items in
+            let amount = items.map(\.amount).reduce(0, +)
+            let avgChange = items.map(\.changePct).reduce(0, +) / Double(max(items.count, 1))
+            return SectorTreemapRow(
+                id: "industry-\(industry)",
+                title: industry,
+                value: String(format: "%+.2f%%", avgChange),
+                subtitle: "\(items.count)只 · \(formatAmount(amount))",
+                weight: max(1, sqrt(max(amount, 0) / 100_000_000) + Double(items.count)),
+                changePct: avgChange,
+                score: Int(min(99, max(1, 50 + avgChange * 8)))
+            )
+        }
+        .sorted { $0.weight > $1.weight }
+        .prefix(36)
+        .map { $0 }
     }
 
     private func usHistorySummary(_ histories: [GlobalMarketHistory]) -> String {
