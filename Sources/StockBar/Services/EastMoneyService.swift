@@ -387,19 +387,29 @@ actor EastMoneyService {
     }
 
     private func fetchSectorRank(kind: SectorKind) async -> [SectorQuote] {
+        let fs = kind == .industry ? "m:90+t:2" : "m:90+t:3"
+        let fields = "f12,f14,f3,f6,f62,f104,f105,f106,f128,f136,f109,f127,f164"
+        let primary = await fetchSectorRank(kind: kind, baseURL: eastMoneyListBase, fs: fs, fields: fields)
+        if !primary.isEmpty {
+            return primary
+        }
+        return await fetchSectorRank(kind: kind, baseURL: eastMoneyDelayListBase, fs: fs, fields: fields)
+    }
+
+    private func fetchSectorRank(kind: SectorKind, baseURL: String, fs: String, fields: String) async -> [SectorQuote] {
         do {
             return try await withRetry(maxRetries: maxRetries) {
-                var comps = URLComponents(string: self.eastMoneyListBase)!
+                var comps = URLComponents(string: baseURL)!
                 comps.queryItems = [
                     URLQueryItem(name: "pn", value: "1"),
-                    URLQueryItem(name: "pz", value: "12"),
+                    URLQueryItem(name: "pz", value: "60"),
                     URLQueryItem(name: "po", value: "1"),
                     URLQueryItem(name: "np", value: "1"),
                     URLQueryItem(name: "fltt", value: "2"),
                     URLQueryItem(name: "invt", value: "2"),
                     URLQueryItem(name: "fid", value: "f3"),
-                    URLQueryItem(name: "fs", value: kind == .industry ? "m:90+t:2" : "m:90+t:3"),
-                    URLQueryItem(name: "fields", value: "f12,f14,f3,f6,f62,f104,f105,f106,f128,f136,f109,f127,f164"),
+                    URLQueryItem(name: "fs", value: fs),
+                    URLQueryItem(name: "fields", value: fields),
                 ]
                 guard let url = comps.url else { throw URLError(.badURL) }
                 var req = URLRequest(url: url)
@@ -410,7 +420,7 @@ actor EastMoneyService {
                 return resp.toSectorQuotes()
             }
         } catch {
-            print("[SB] sector error: \(kind) \(error)")
+            print("[SB] sector error: \(kind) \(baseURL) \(error)")
             return []
         }
     }
