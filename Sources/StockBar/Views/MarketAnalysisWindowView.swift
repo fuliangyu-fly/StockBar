@@ -2750,7 +2750,7 @@ private struct SectorTreemapView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let rects = SectorTreemapLayout.layout(
+            let rects = SectorTreemapLayout.safeLayout(
                 rows: rows,
                 rect: CGRect(origin: .zero, size: proxy.size)
             )
@@ -2773,7 +2773,7 @@ private struct SectorTreemapTile: View {
     var body: some View {
         let color = tileColor
         GeometryReader { proxy in
-            let area = proxy.size.width * proxy.size.height
+            let area = max(0, proxy.size.width) * max(0, proxy.size.height)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(row.title)
@@ -2825,27 +2825,44 @@ private struct SectorTreemapRect: Identifiable {
 }
 
 private enum SectorTreemapLayout {
+    private static let tileGap: Double = 3
+    private static let minimumTileSide: Double = 6
+
+    static func safeLayout(rows: [SectorTreemapRow], rect: CGRect) -> [SectorTreemapRect] {
+        let validRows = rows.filter { $0.weight.isFinite && $0.weight > 0 }
+        guard rect.isUsable, !validRows.isEmpty else { return [] }
+
+        let treemap = layout(rows: validRows, rect: rect)
+        if isValid(rects: treemap, for: validRows) {
+            return treemap
+        }
+        return gridLayout(rows: validRows, rect: rect)
+    }
+
     static func layout(rows: [SectorTreemapRow], rect: CGRect) -> [SectorTreemapRect] {
-        let sorted = rows.sorted { $0.weight > $1.weight }
-        guard !sorted.isEmpty, rect.width > 0, rect.height > 0 else { return [] }
+        let sorted = rows.filter { $0.weight.isFinite && $0.weight > 0 }.sorted { $0.weight > $1.weight }
+        guard !sorted.isEmpty, rect.isUsable else { return [] }
         let total = sorted.map(\.weight).reduce(0, +)
-        guard total > 0 else { return [] }
+        guard total.isFinite, total > 0 else { return [] }
         let area = rect.width * rect.height
+        guard area.isFinite, area > 0 else { return [] }
         let scaled = sorted.map { (row: $0, area: max(1, $0.weight / total * area)) }
-        return squarify(items: scaled, rect: rect)
+        let rects = squarify(items: scaled, rect: rect)
+        return rects.filter { $0.rect.isUsable }
     }
 
     private static func squarify(
         items: [(row: SectorTreemapRow, area: Double)],
         rect: CGRect
     ) -> [SectorTreemapRect] {
-        var remaining = items
+        var remaining = items.filter { $0.area.isFinite && $0.area > 0 }
+        guard rect.isUsable else { return [] }
         var currentRect = rect
         var row: [(row: SectorTreemapRow, area: Double)] = []
         var result: [SectorTreemapRect] = []
         var side = min(currentRect.width, currentRect.height)
 
-        while !remaining.isEmpty {
+        while !remaining.isEmpty, currentRect.isUsable {
             let item = remaining.removeFirst()
             if row.isEmpty || worst(row + [item], side: side) <= worst(row, side: side) {
                 row.append(item)
@@ -2857,7 +2874,7 @@ private enum SectorTreemapLayout {
                 row = [item]
             }
         }
-        if !row.isEmpty {
+        if !row.isEmpty, currentRect.isUsable {
             result.append(contentsOf: layoutRow(row, in: currentRect).rects)
         }
         return result
@@ -2868,16 +2885,18 @@ private enum SectorTreemapLayout {
         in rect: CGRect
     ) -> (rects: [SectorTreemapRect], remaining: CGRect) {
         let rowArea = row.map(\.area).reduce(0, +)
-        guard rowArea > 0, rect.width > 0, rect.height > 0 else { return ([], rect) }
+        guard rowArea.isFinite, rowArea > 0, rect.isUsable else { return ([], rect) }
 
         var result: [SectorTreemapRect] = []
         if rect.width >= rect.height {
             let rowHeight = min(rect.height, rowArea / rect.width)
+            guard rowHeight.isFinite, rowHeight > 0 else { return ([], rect) }
             var x = rect.minX
             for item in row {
                 let width = rowHeight > 0 ? item.area / rowHeight : 0
-                let tile = CGRect(x: x, y: rect.minY, width: width, height: rowHeight).insetBy(dx: 3, dy: 3)
-                result.append(SectorTreemapRect(id: item.row.id, row: item.row, rect: tile))
+                if let tile = sanitizedTile(CGRect(x: x, y: rect.minY, width: width, height: rowHeight), within: rect) {
+                    result.append(SectorTreemapRect(id: item.row.id, row: item.row, rect: tile))
+                }
                 x += width
             }
             return (
@@ -2886,11 +2905,13 @@ private enum SectorTreemapLayout {
             )
         } else {
             let rowWidth = min(rect.width, rowArea / rect.height)
+            guard rowWidth.isFinite, rowWidth > 0 else { return ([], rect) }
             var y = rect.minY
             for item in row {
                 let height = rowWidth > 0 ? item.area / rowWidth : 0
-                let tile = CGRect(x: rect.minX, y: y, width: rowWidth, height: height).insetBy(dx: 3, dy: 3)
-                result.append(SectorTreemapRect(id: item.row.id, row: item.row, rect: tile))
+                if let tile = sanitizedTile(CGRect(x: rect.minX, y: y, width: rowWidth, height: height), within: rect) {
+                    result.append(SectorTreemapRect(id: item.row.id, row: item.row, rect: tile))
+                }
                 y += height
             }
             return (
@@ -2907,6 +2928,59 @@ private enum SectorTreemapLayout {
         guard let minArea = areas.min(), let maxArea = areas.max(), minArea > 0, sum > 0 else { return .infinity }
         let sideSquared = side * side
         return max(sideSquared * maxArea / (sum * sum), (sum * sum) / (sideSquared * minArea))
+    }
+
+    private static func sanitizedTile(_ rect: CGRect, within bounds: CGRect) -> CGRect? {
+        guard rect.isFinite, bounds.isFinite else { return nil }
+        let clamped = rect.intersection(bounds)
+        guard clamped.isUsable else { return nil }
+
+        let gap = min(tileGap, max(0, min(clamped.width, clamped.height) / 4))
+        let inset = clamped.insetBy(dx: gap, dy: gap)
+        if inset.isUsable {
+            return inset
+        }
+        return clamped.width >= minimumTileSide && clamped.height >= minimumTileSide ? clamped : nil
+    }
+
+    private static func isValid(rects: [SectorTreemapRect], for rows: [SectorTreemapRow]) -> Bool {
+        guard !rects.isEmpty else { return false }
+        guard rects.allSatisfy({ $0.rect.isUsable && $0.rect.midX.isFinite && $0.rect.midY.isFinite }) else {
+            return false
+        }
+        return rects.count >= min(rows.count, 4)
+    }
+
+    private static func gridLayout(rows: [SectorTreemapRow], rect: CGRect) -> [SectorTreemapRect] {
+        guard rect.isUsable, !rows.isEmpty else { return [] }
+        let columns = max(1, Int(ceil(sqrt(Double(rows.count) * rect.width / max(rect.height, 1)))))
+        let rowCount = max(1, Int(ceil(Double(rows.count) / Double(columns))))
+        let cellWidth = rect.width / Double(columns)
+        let cellHeight = rect.height / Double(rowCount)
+        guard cellWidth.isFinite, cellHeight.isFinite, cellWidth > 0, cellHeight > 0 else { return [] }
+
+        return rows.enumerated().compactMap { index, row in
+            let column = index % columns
+            let gridRow = index / columns
+            let cell = CGRect(
+                x: rect.minX + Double(column) * cellWidth,
+                y: rect.minY + Double(gridRow) * cellHeight,
+                width: cellWidth,
+                height: cellHeight
+            )
+            guard let tile = sanitizedTile(cell, within: rect) else { return nil }
+            return SectorTreemapRect(id: row.id, row: row, rect: tile)
+        }
+    }
+}
+
+private extension CGRect {
+    var isFinite: Bool {
+        origin.x.isFinite && origin.y.isFinite && size.width.isFinite && size.height.isFinite
+    }
+
+    var isUsable: Bool {
+        isFinite && width > 0 && height > 0 && !isNull && !isInfinite
     }
 }
 
