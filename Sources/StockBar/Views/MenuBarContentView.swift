@@ -6,6 +6,7 @@ struct MenuBarContentView: View {
     let quit: () -> Void
     let openSettings: () -> Void
     let openAnalysis: () -> Void
+    @State private var draggingStockCode: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -61,9 +62,19 @@ struct MenuBarContentView: View {
                                 PlaceholderCard(
                                     name: stock.name,
                                     isSelected: idx == state.selectedIndex,
+                                    isDragging: draggingStockCode == stock.tencentCode,
                                     selectStock: { selectStock(idx) },
+                                    beginDrag: {
+                                        draggingStockCode = stock.tencentCode
+                                        return NSItemProvider(object: stock.tencentCode as NSString)
+                                    },
                                     removeStock: { state.removeStock(at: idx) }
                                 )
+                                .modifier(StockDropModifier(
+                                    stockCode: stock.tencentCode,
+                                    draggingStockCode: $draggingStockCode,
+                                    moveStock: state.moveStock
+                                ))
                             }
                         } else {
                             ForEach(Array(state.quotes.enumerated()), id: \.element.id) { idx, quote in
@@ -72,10 +83,20 @@ struct MenuBarContentView: View {
                                     quote: quote,
                                     isSelected: idx == state.selectedIndex,
                                     isExpanded: state.expandedCodes.contains(quote.code),
+                                    isDragging: draggingStockCode == quote.code,
                                     selectStock: { selectStock(idx) },
+                                    beginDrag: {
+                                        draggingStockCode = quote.code
+                                        return NSItemProvider(object: quote.code as NSString)
+                                    },
                                     toggleExpand: { state.toggleExpanded(quote.code) },
                                     removeStock: { state.removeStock(at: idx) }
                                 )
+                                .modifier(StockDropModifier(
+                                    stockCode: quote.code,
+                                    draggingStockCode: $draggingStockCode,
+                                    moveStock: state.moveStock
+                                ))
                             }
                         }
                     }
@@ -130,6 +151,61 @@ struct MenuBarContentView: View {
     }
 }
 
+private struct DragHandle: View {
+    let beginDrag: () -> NSItemProvider
+
+    var body: some View {
+        Image(systemName: "line.3.horizontal")
+            .font(.system(size: 10, weight: .medium))
+            .foregroundColor(.secondary.opacity(0.65))
+            .frame(width: 16, height: 18)
+            .contentShape(Rectangle())
+            .onDrag(beginDrag)
+    }
+}
+
+private struct StockDropModifier: ViewModifier {
+    let stockCode: String
+    @Binding var draggingStockCode: String?
+    let moveStock: (String, String) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .contentShape(Rectangle())
+            .opacity(draggingStockCode == stockCode ? 0.55 : 1)
+            .onDrop(
+                of: [.text],
+                delegate: StockDropDelegate(
+                    targetCode: stockCode,
+                    draggingStockCode: $draggingStockCode,
+                    moveStock: moveStock
+                )
+            )
+    }
+}
+
+private struct StockDropDelegate: DropDelegate {
+    let targetCode: String
+    @Binding var draggingStockCode: String?
+    let moveStock: (String, String) -> Void
+
+    func dropEntered(info: DropInfo) {
+        guard let sourceCode = draggingStockCode, sourceCode != targetCode else { return }
+        moveStock(sourceCode, targetCode)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        draggingStockCode = nil
+        return true
+    }
+
+    func dropExited(info: DropInfo) {}
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+}
+
 // MARK: - Stock Card
 
 struct StockCardView: View {
@@ -137,13 +213,17 @@ struct StockCardView: View {
     let quote: StockQuote
     let isSelected: Bool
     let isExpanded: Bool
+    let isDragging: Bool
     let selectStock: () -> Void
+    let beginDrag: () -> NSItemProvider
     let toggleExpand: () -> Void
     let removeStock: () -> Void
 
     var body: some View {
         VStack(spacing: 2) {
             HStack(spacing: 4) {
+                DragHandle(beginDrag: beginDrag)
+
                 // Color dot as select indicator
                 Button(action: selectStock) {
                     Circle()
@@ -197,7 +277,7 @@ struct StockCardView: View {
             }
         }
         .padding(.vertical, 4)
-        .background(isSelected ? Color.primary.opacity(0.05) : Color.clear)
+        .background(isDragging ? Color.accentColor.opacity(0.08) : (isSelected ? Color.primary.opacity(0.05) : Color.clear))
         .cornerRadius(6)
     }
 
@@ -260,11 +340,15 @@ struct DetailRow: View {
 struct PlaceholderCard: View {
     let name: String
     let isSelected: Bool
+    let isDragging: Bool
     let selectStock: () -> Void
+    let beginDrag: () -> NSItemProvider
     let removeStock: () -> Void
 
     var body: some View {
         HStack(spacing: 4) {
+            DragHandle(beginDrag: beginDrag)
+
             Button(action: selectStock) {
                 HStack(spacing: 4) {
                     Circle()
@@ -293,7 +377,7 @@ struct PlaceholderCard: View {
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 4)
-        .background(isSelected ? Color.primary.opacity(0.05) : Color.clear)
+        .background(isDragging ? Color.accentColor.opacity(0.08) : (isSelected ? Color.primary.opacity(0.05) : Color.clear))
         .cornerRadius(6)
     }
 }

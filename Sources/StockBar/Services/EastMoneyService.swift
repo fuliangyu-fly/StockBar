@@ -2374,11 +2374,3 @@ struct EastMoneyLimitPoolItem: Decodable {
     let lbc: Int?
 }
 
-// MARK: - StockConfig Extension
-
-extension StockConfig {
-    var tencentCode: String {
-        let mkt = market == "sh" ? "sh" : "sz"
-        return "\(mkt)\(code)"
-    }
-}

@@ -161,6 +161,35 @@ struct SectorQuote: Identifiable {
     let advancers: Int?
     let decliners: Int?
     let unchanged: Int?
+
+    var breadthRatio: Double? {
+        guard let advancers, let decliners, advancers + decliners > 0 else { return nil }
+        return Double(advancers) / Double(advancers + decliners)
+    }
+
+    var heatScore: Int {
+        let todayScore = max(-10, min(40, changePct * 8))
+        let breadthScore = breadthRatio.map { ($0 - 0.5) * 36 } ?? 0
+        let leaderScore: Double
+        if let leadingStockChangePct {
+            leaderScore = max(0, min(18, leadingStockChangePct * 1.8))
+        } else {
+            leaderScore = 0
+        }
+        let inflow = mainNetInflow ?? fiveDayMainNetInflow ?? 0
+        let fundScore = max(-10, min(12, inflow / 500_000_000))
+        let amountScore = min(10, log10(max(amount, 0) / 100_000_000 + 1) * 4)
+        let momentumScore = max(-8, min(16, (fiveDayChangePct ?? 0) * 1.4 + (tenDayChangePct ?? 0) * 0.6))
+        let raw = 45 + todayScore + breadthScore + leaderScore + fundScore + amountScore + momentumScore
+        return min(99, max(1, Int(raw.rounded())))
+    }
+
+    var heatWeight: Double {
+        let trendBoost = max(0, changePct) * 4
+        let breadthBoost = breadthRatio.map { max(0, $0 - 0.5) * 40 } ?? 0
+        let leaderBoost = max(0, min(12, leadingStockChangePct ?? 0))
+        return Double(max(heatScore, 1)) + trendBoost + breadthBoost + leaderBoost
+    }
 }
 
 struct TurnoverStock: Identifiable {
@@ -688,21 +717,20 @@ struct MarketAnalysis {
                 let five = sector.fiveDayChangePct ?? 0
                 let ten = sector.tenDayChangePct ?? 0
                 let inflow = sector.mainNetInflow ?? sector.fiveDayMainNetInflow ?? 0
-                let breadthScore: Double
-                if let up = sector.advancers, let down = sector.decliners, up + down > 0 {
-                    breadthScore = (Double(up) / Double(up + down) - 0.5) * 20
-                } else {
-                    breadthScore = 0
-                }
-                let rawScore = 50
-                    + sector.changePct * 8
-                    + five * 2.2
-                    + ten * 1.2
-                    + max(-12, min(12, inflow / 1_000_000_000))
+                let breadthScore = sector.breadthRatio.map { ($0 - 0.5) * 30 } ?? 0
+                let leaderScore = max(0, min(14, (sector.leadingStockChangePct ?? 0) * 1.4))
+                let rawScore = 42
+                    + sector.changePct * 7
+                    + five * 1.8
+                    + ten * 0.9
+                    + max(-10, min(12, inflow / 700_000_000))
                     + breadthScore
+                    + leaderScore
                 let score = min(99, max(1, Int(rawScore.rounded())))
                 var reasons: [String] = []
                 if sector.changePct >= 2 { reasons.append("今日涨幅靠前") }
+                if (sector.breadthRatio ?? 0) >= 0.65 { reasons.append("板块内多数上涨") }
+                if (sector.leadingStockChangePct ?? 0) >= 8 { reasons.append("领涨股强势") }
                 if five >= 4 { reasons.append("5日延续走强") }
                 if ten >= 7 { reasons.append("10日趋势占优") }
                 if inflow >= 500_000_000 { reasons.append("资金净流入") }

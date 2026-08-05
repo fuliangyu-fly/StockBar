@@ -6,6 +6,11 @@ struct StockConfig: Codable, Identifiable, Equatable {
     var market: String
     var name: String
 
+    var tencentCode: String {
+        let mkt = market == "sh" ? "sh" : "sz"
+        return "\(mkt)\(code)"
+    }
+
     var secid: String {
         "\(market == "sh" ? "1" : "0").\(code)"
     }

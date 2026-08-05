@@ -63,6 +63,28 @@ final class AppState: ObservableObject {
         removeStock(at: idx)
     }
 
+    func moveStock(from sourceCode: String, to targetCode: String) {
+        guard sourceCode != targetCode,
+              let sourceIndex = config.stocks.firstIndex(where: { $0.tencentCode == sourceCode }),
+              let targetIndex = config.stocks.firstIndex(where: { $0.tencentCode == targetCode }) else { return }
+
+        var c = config
+        let movedStock = c.stocks.remove(at: sourceIndex)
+        c.stocks.insert(movedStock, at: min(targetIndex, c.stocks.count))
+        config = c
+
+        if let quoteIndex = quotes.firstIndex(where: { $0.code == sourceCode }) {
+            var reorderedQuotes = quotes
+            let movedQuote = reorderedQuotes.remove(at: quoteIndex)
+            let destination = reorderedQuotes.firstIndex(where: { $0.code == targetCode }) ?? targetIndex
+            reorderedQuotes.insert(movedQuote, at: min(destination, reorderedQuotes.count))
+            quotes = reorderedQuotes
+        }
+
+        selectedIndex = config.stocks.firstIndex { $0.tencentCode == sourceCode } ?? selectedIndex
+        saveConfig()
+    }
+
     func updateConfig(_ block: (inout AppConfig) -> Void) {
         var c = config
         block(&c)

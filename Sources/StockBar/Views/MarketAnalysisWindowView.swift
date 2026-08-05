@@ -1356,7 +1356,7 @@ struct MarketAnalysisWindowView: View {
                     SectorTreemapView(rows: rows)
                         .frame(height: 320)
                     HStack(spacing: 8) {
-                        Text("面积按成交额/热度权重，颜色按涨跌和强度。")
+                        Text("面积按热度权重，颜色按涨跌和强度。")
                             .font(.system(size: 10))
                             .foregroundColor(.secondary)
                         Spacer()
@@ -2556,19 +2556,26 @@ struct MarketAnalysisWindowView: View {
         let sectorMap = Dictionary(uniqueKeysWithValues: (analysis.industrySectors + analysis.conceptSectors).map { ($0.id, $0) })
         let directSectorRows = (analysis.industrySectors + analysis.conceptSectors)
             .sorted {
-                if $0.amount != $1.amount { return $0.amount > $1.amount }
-                return abs($0.changePct) > abs($1.changePct)
+                if $0.heatScore != $1.heatScore { return $0.heatScore > $1.heatScore }
+                return $0.changePct > $1.changePct
             }
             .prefix(48)
             .map { sector in
-                let score = analysis.sectorStrengthScores.first { $0.id == sector.id }?.score
-                    ?? Int(min(99, max(1, 50 + sector.changePct * 8)))
+                let score = analysis.sectorStrengthScores.first { $0.id == sector.id }?.score ?? sector.heatScore
+                let subtitleParts = [
+                    formatAmount(sector.amount),
+                    sector.breadthRatio.map { String(format: "上涨%.0f%%", $0 * 100) },
+                    sector.leadingStockName.flatMap { name in
+                        guard !name.isEmpty, name != "-" else { return nil }
+                        return name
+                    }
+                ].compactMap { $0 }
                 return SectorTreemapRow(
                     id: sector.id,
                     title: sector.name,
                     value: String(format: "%+.2f%%", sector.changePct),
-                    subtitle: formatAmount(sector.amount),
-                    weight: max(1, sector.amount),
+                    subtitle: subtitleParts.prefix(2).joined(separator: " · "),
+                    weight: max(1, sector.heatWeight),
                     changePct: sector.changePct,
                     score: score
                 )
