@@ -1302,8 +1302,29 @@ actor EastMoneyService {
         let items: [(String, String, String, String)] = [
             ("usdindex", "美元指数", "外汇/宏观", "100.UDI"),
             ("usdcnh", "离岸人民币", "外汇/宏观", "133.USDCNH"),
-            ("gold", "COMEX黄金", "商品", "101.GC00Y"),
-            ("oil", "WTI原油", "商品", "102.CL00Y"),
+            ("gold", "COMEX黄金", "贵金属", "101.GC00Y"),
+            ("silver", "COMEX白银", "贵金属", "101.SI00Y"),
+            ("goldspot", "伦敦金现", "贵金属", "119.XAUUSD"),
+            ("silverspot", "伦敦银现", "贵金属", "119.XAGUSD"),
+            ("oil", "WTI原油", "能源", "102.CL00Y"),
+            ("brent", "布伦特原油", "能源", "102.B00Y"),
+            ("copper", "LME铜", "小金属/工业金属", "113.CAD"),
+            ("aluminum", "LME铝", "小金属/工业金属", "113.AHD"),
+            ("zinc", "LME锌", "小金属/工业金属", "113.ZSD"),
+            ("nickel", "LME镍", "小金属/工业金属", "113.NID"),
+            ("tin", "LME锡", "小金属/工业金属", "113.SND"),
+            ("lead", "LME铅", "小金属/工业金属", "113.PBD"),
+            ("tungsten", "钨铁现货", "小金属/钨", "142.WFER"),
+            ("tungstenAPT", "APT钨", "小金属/钨", "142.APT"),
+            ("molybdenum", "钼铁", "小金属/钼", "142.MOFER"),
+            ("vanadium", "钒铁", "小金属/钒", "142.VFER"),
+            ("titanium", "海绵钛", "小金属/钛", "142.TISP"),
+            ("magnesium", "镁锭", "小金属/镁", "142.MGIN"),
+            ("cobalt", "电解钴", "小金属/钴", "142.COEL"),
+            ("lithiumcarb", "电池级碳酸锂", "小金属/锂", "142.LICC995"),
+            ("lithiumhyd", "氢氧化锂", "小金属/锂", "142.LIHY565"),
+            ("rareearth", "稀土镨钕氧化物", "小金属/稀土", "142.PRND"),
+            ("si-metal", "工业硅", "小金属/硅", "142.SIMT441"),
             ("a50", "富时A50", "股指期货", "100.CN00Y"),
         ]
         var result: [MacroIndicator] = []
@@ -1455,6 +1476,25 @@ actor EastMoneyService {
             ("ndx", "纳斯达克", "美股", "100.NDX"),
             ("hsi", "恒生指数", "港股", "100.HSI"),
             ("hstech", "恒生科技", "港股", "124.HSTECH"),
+            ("gold", "COMEX黄金", "商品", "101.GC00Y"),
+            ("silver", "COMEX白银", "商品", "101.SI00Y"),
+            ("xauusd", "伦敦金现", "商品", "119.XAUUSD"),
+            ("xagusd", "伦敦银现", "商品", "119.XAGUSD"),
+            ("wti", "WTI原油", "商品", "102.CL00Y"),
+            ("brent", "布伦特原油", "商品", "102.B00Y"),
+            ("lme-copper", "LME铜", "小金属", "113.CAD"),
+            ("lme-aluminum", "LME铝", "小金属", "113.AHD"),
+            ("lme-zinc", "LME锌", "小金属", "113.ZSD"),
+            ("lme-nickel", "LME镍", "小金属", "113.NID"),
+            ("lme-tin", "LME锡", "小金属", "113.SND"),
+            ("tungsten", "钨铁现货", "钨/小金属", "142.WFER"),
+            ("tungsten-apt", "APT钨", "钨/小金属", "142.APT"),
+            ("molybdenum", "钼铁", "小金属", "142.MOFER"),
+            ("magnesium", "镁锭", "小金属", "142.MGIN"),
+            ("cobalt", "电解钴", "小金属", "142.COEL"),
+            ("lithium", "碳酸锂", "小金属/新能源", "142.LICC995"),
+            ("rareearth", "稀土镨钕", "小金属/稀土", "142.PRND"),
+            ("si-metal", "工业硅", "小金属", "142.SIMT441"),
         ]
         var quotes: [GlobalMarketQuote] = []
         for item in indices {
@@ -1472,6 +1512,17 @@ actor EastMoneyService {
             ("ndx", "纳斯达克", "美股", "100.NDX"),
             ("hsi", "恒生指数", "港股", "100.HSI"),
             ("hstech", "恒生科技", "港股", "124.HSTECH"),
+            ("gold", "COMEX黄金", "商品", "101.GC00Y"),
+            ("silver", "COMEX白银", "商品", "101.SI00Y"),
+            ("wti", "WTI原油", "商品", "102.CL00Y"),
+            ("lme-copper", "LME铜", "小金属", "113.CAD"),
+            ("lme-aluminum", "LME铝", "小金属", "113.AHD"),
+            ("tungsten", "钨铁现货", "钨/小金属", "142.WFER"),
+            ("tungsten-apt", "APT钨", "钨/小金属", "142.APT"),
+            ("molybdenum", "钼铁", "小金属", "142.MOFER"),
+            ("lithium", "碳酸锂", "小金属/新能源", "142.LICC995"),
+            ("rareearth", "稀土镨钕", "小金属/稀土", "142.PRND"),
+            ("si-metal", "工业硅", "小金属", "142.SIMT441"),
         ]
         var histories: [GlobalMarketHistory] = []
         for item in indices {
@@ -2052,7 +2103,7 @@ struct EastMoneyGenericInfoResponse: Decodable {
 
     func toItems(fallbackSource: String) -> [ResearchItem] {
         let rows = result?.data ?? []
-        return rows.compactMap { item in
+        return rows.compactMap { (item: InfoItem) -> ResearchItem? in
             let title = item.TITLE ?? item.title ?? item.NOTICE_TITLE ?? item.REPORT_TITLE
             guard let title, !title.isEmpty else { return nil }
             let source = item.SOURCE ?? item.source ?? item.SECURITY_NAME_ABBR ?? fallbackSource
@@ -2061,7 +2112,7 @@ struct EastMoneyGenericInfoResponse: Decodable {
                 id: "\(fallbackSource)-\(title)-\(date)",
                 title: title,
                 source: source,
-                date: trimDate(date),
+                date: EastMoneyService.trimDate(date),
                 url: item.URL ?? item.url
             )
         }
@@ -2172,8 +2223,27 @@ struct EastMoneyETFQuoteResponse: Decodable {
             name: data.f58 ?? secid,
             price: price,
             changePct: changePct,
-            amount: data.f6 ?? 0
+            amount: data.f6 ?? 0,
+            sharesChangeWan: nil,
+            netInflowYuan: nil,
+            isKeyBroad: Self.isKeyBroadETF(name: data.f58, code: data.f57)
         )
+    }
+}
+
+private let keyBroadETFCodeList: Set<String> = [
+    "510300", "510500", "159915", "588000",
+    "510050", "510180", "159919", "560050",
+    "510330", "561300", "588200", "159949"
+]
+
+extension EastMoneyETFQuoteResponse {
+    fileprivate static func isKeyBroadETF(name: String?, code: String?) -> Bool {
+        if let c = code, keyBroadETFCodeList.contains(c) { return true }
+        guard let n = name else { return false }
+        return n.contains("沪深300") || n.contains("中证500") || n.contains("中证1000")
+            || n.contains("上证50") || n.contains("上证180") || n.contains("创业板")
+            || n.contains("科创50") || n.contains("科创100")
     }
 }
 
@@ -2200,7 +2270,10 @@ struct YahooQuoteResponse: Decodable {
             name: item.shortName ?? fallbackName,
             price: item.regularMarketPrice ?? 0,
             changePct: item.regularMarketChangePercent ?? 0,
-            amount: item.regularMarketVolume ?? 0
+            amount: item.regularMarketVolume ?? 0,
+            sharesChangeWan: nil,
+            netInflowYuan: nil,
+            isKeyBroad: false
         )
     }
 }
@@ -2226,9 +2299,12 @@ struct NasdaqQuoteInfoResponse: Decodable {
             id: data.symbol ?? symbol,
             code: data.symbol ?? symbol,
             name: data.companyName ?? fallbackName,
-            price: parseNasdaqNumber(primary.lastSalePrice),
-            changePct: parseNasdaqNumber(primary.percentageChange),
-            amount: parseNasdaqNumber(primary.volume)
+            price: EastMoneyService.parseNasdaqNumber(primary.lastSalePrice),
+            changePct: EastMoneyService.parseNasdaqNumber(primary.percentageChange),
+            amount: EastMoneyService.parseNasdaqNumber(primary.volume),
+            sharesChangeWan: nil,
+            netInflowYuan: nil,
+            isKeyBroad: false
         )
     }
 }
@@ -2251,9 +2327,9 @@ struct NasdaqHistoricalResponse: Decodable {
 
     func toPoints() -> [MarketTurnoverPoint] {
         let rows = data?.tradesTable?.rows ?? []
-        return rows.compactMap { row in
+        return rows.compactMap { (row: Row) -> MarketTurnoverPoint? in
             guard let date = row.date else { return nil }
-            let value = parseNasdaqNumber(row.close)
+            let value = EastMoneyService.parseNasdaqNumber(row.close)
             guard value > 0 else { return nil }
             return MarketTurnoverPoint(date: date, amount: value)
         }
@@ -2261,22 +2337,41 @@ struct NasdaqHistoricalResponse: Decodable {
     }
 }
 
+enum StockBarModuleBridge {
+    static func parseNasdaqNumber(_ raw: String?) -> Double {
+        guard let raw else { return 0 }
+        let cleaned = raw
+            .replacingOccurrences(of: "$", with: "")
+            .replacingOccurrences(of: "%", with: "")
+            .replacingOccurrences(of: ",", with: "")
+            .replacingOccurrences(of: "+", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return Double(cleaned) ?? 0
+    }
+
+    static func trimDate(_ raw: String) -> String {
+        if raw.count >= 10 {
+            return String(raw.prefix(10))
+        }
+        return raw
+    }
+}
+
 private func parseNasdaqNumber(_ raw: String?) -> Double {
-    guard let raw else { return 0 }
-    let cleaned = raw
-        .replacingOccurrences(of: "$", with: "")
-        .replacingOccurrences(of: "%", with: "")
-        .replacingOccurrences(of: ",", with: "")
-        .replacingOccurrences(of: "+", with: "")
-        .trimmingCharacters(in: .whitespacesAndNewlines)
-    return Double(cleaned) ?? 0
+    StockBarModuleBridge.parseNasdaqNumber(raw)
+}
+
+extension EastMoneyService {
+    nonisolated static func parseNasdaqNumber(_ raw: String?) -> Double {
+        StockBarModuleBridge.parseNasdaqNumber(raw)
+    }
+    nonisolated static func trimDate(_ raw: String) -> String {
+        StockBarModuleBridge.trimDate(raw)
+    }
 }
 
 private func trimDate(_ raw: String) -> String {
-    if raw.count >= 10 {
-        return String(raw.prefix(10))
-    }
-    return raw
+    StockBarModuleBridge.trimDate(raw)
 }
 
 private func optionalPctText(_ value: Double?) -> String {
@@ -2373,4 +2468,3 @@ struct EastMoneyLimitPoolItem: Decodable {
     let zdp: Double?
     let lbc: Int?
 }
-

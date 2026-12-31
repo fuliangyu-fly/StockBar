@@ -369,52 +369,6 @@ private struct SectorRankRow: View {
     }
 }
 
-func formatAmount(_ value: Double) -> String {
-    guard value > 0 else { return "--" }
-    let yi = value / 100_000_000
-    if yi >= 10_000 {
-        return String(format: "%.2f万亿", yi / 10_000)
-    }
-    if yi >= 100 {
-        return String(format: "%.0f亿", yi)
-    }
-    return String(format: "%.1f亿", yi)
-}
-
-func formatOptionalPct(_ value: Double?) -> String {
-    guard let value else { return "--" }
-    return String(format: "%+.1f%%", value)
-}
-
-func formatOptionalRatio(_ value: Double?) -> String {
-    guard let value else { return "--" }
-    return String(format: "%.2fx", value)
-}
-
-func formatRate(_ value: Double?) -> String {
-    guard let value else { return "--" }
-    return String(format: "%.0f%%", value * 100)
-}
-
-func formatAverageAmount(_ value: Double?) -> String {
-    guard let value, value > 0 else { return "均额 --" }
-    return formatAmount(value)
-}
-
-func formatOptionalNumber(_ value: Double?) -> String {
-    guard let value else { return "--" }
-    if abs(value) >= 1000 {
-        return String(format: "%.0f", value)
-    }
-    return String(format: "%.2f", value)
-}
-
-func formatSignedAmount(_ value: Double?) -> String {
-    guard let value else { return "--" }
-    let prefix = value > 0 ? "+" : ""
-    return "\(prefix)\(formatAmount(value))"
-}
-
 private func formatPreviousVolume(_ value: Double?) -> String {
     guard let value, value > 0 else { return "昨量 --" }
     return String(format: "昨 %.1f亿", value / 100_000_000)

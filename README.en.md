@@ -27,7 +27,7 @@ StockBar only presents public market data and objective aggregated indicators. I
 - Sector research: strength scores, detail panels, real constituents or active stocks, and related events.
 - US and macro views: global indexes, US history, US sector ETFs, and cross-market indicators.
 - News radar: grouped market news, watchlist events, and sector-linked events.
-- Position management: maintain local shares, cost prices, and notes, then review market value, P/L, and sector exposure in the analysis window.
+- Position management: maintain local shares, cost prices, and notes, review real-time per-stock and total daily P/L in the menu bar, and inspect market value, P/L, and sector exposure in the analysis window.
 - Local reviews: intraday snapshots, daily history, rule validation, Markdown exports, and SQLite mirrors.
 - Local-first storage: user configuration, history, reviews, and research documents are stored outside the source tree by default.
 

@@ -51,9 +51,15 @@ final class StockPoller: ObservableObject {
         }
 
         let stocks = appState.config.stocks
+        let positions = appState.config.positions
+        let watchedCodes = Set(stocks.map(\.tencentCode))
+        let positionStocks = positions
+            .map { StockConfig(code: $0.code, market: $0.market, name: $0.name) }
+            .filter { !watchedCodes.contains($0.tencentCode) }
+        let quoteStocks = stocks + positionStocks
 
         // Fetch everything in parallel
-        async let freshQuotes = appState.config.dataSources.tencentQuotes ? service.fetchQuotesAndTrends(stocks: stocks) : []
+        async let freshQuotes = appState.config.dataSources.tencentQuotes ? service.fetchQuotesAndTrends(stocks: quoteStocks) : []
         async let freshIndexes = appState.config.dataSources.tencentQuotes ? service.fetchIndexes() : []
 
         let quotes: [StockQuote] = await freshQuotes
@@ -67,15 +73,16 @@ final class StockPoller: ObservableObject {
                 dataSources: appState.config.dataSources
             )
             : await service.emptyMarketAnalysis(indexes: indexes, reason: "数据源已在设置中关闭")
+        let watchlistQuotes = quotes.filter { watchedCodes.contains($0.code) }
         let alerts = buildAlerts(
-            quotes: quotes,
+            quotes: watchlistQuotes,
             indexes: indexes,
             analysis: marketAnalysis,
             settings: appState.config.alerts
         )
-        let history = historyStore.record(analysis: marketAnalysis, quotes: quotes, alerts: alerts)
+        let history = historyStore.record(analysis: marketAnalysis, quotes: watchlistQuotes, alerts: alerts)
         notify(alerts: alerts, settings: appState.config.alerts)
-        exportReviewIfNeeded(analysis: marketAnalysis, history: history, quotes: quotes)
+        exportReviewIfNeeded(analysis: marketAnalysis, history: history, quotes: watchlistQuotes)
 
         print("[StockBar] 行情更新: \(quotes.count) 只股票, \(indexes.count) 个指数, \(marketAnalysis.industrySectors.count) 个行业板块")
 
@@ -88,6 +95,10 @@ final class StockPoller: ObservableObject {
                 return q
             }
             appState.quotes = merged
+            appState.positionQuotes = positions.compactMap { position in
+                let code = "\(position.market == "sh" ? "sh" : "sz")\(position.code)"
+                return quoteMap[code]
+            }
             appState.indexes = indexes
             appState.marketAnalysis = marketAnalysis
             appState.marketHistory = history

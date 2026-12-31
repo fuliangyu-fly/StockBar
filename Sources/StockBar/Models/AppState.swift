@@ -2,6 +2,7 @@ import Foundation
 
 final class AppState: ObservableObject {
     @Published var quotes: [StockQuote] = []
+    @Published var positionQuotes: [StockQuote] = []
     @Published var indexes: [IndexQuote] = []
     @Published var selectedIndex: Int = 0
     @Published var config: AppConfig
@@ -13,6 +14,10 @@ final class AppState: ObservableObject {
     @Published var marketAnalysis: MarketAnalysis = .empty
     @Published var marketHistory: MarketHistoryPayload = MarketHistoryPayload()
     @Published var lastReviewExportPath: String?
+    /// 排序策略管理里选中进行编辑的策略
+    @Published var editingStrategy: RankingStrategy? = nil
+    /// 智能选股候选 + 评分结果（由 UI 层按需刷新）
+    @Published var rankedCandidates: [RankedStock] = []
 
     private let configURL: URL
 
@@ -29,6 +34,21 @@ final class AppState: ObservableObject {
     var selectedStock: StockConfig? {
         guard selectedIndex >= 0, selectedIndex < config.stocks.count else { return nil }
         return config.stocks[selectedIndex]
+    }
+
+    var positionDailyProfit: Double? {
+        let values = config.positions.compactMap { dailyProfit(for: $0) }
+        guard values.count == config.positions.count else { return nil }
+        return values.reduce(0, +)
+    }
+
+
+    func dailyProfit(for position: PortfolioPosition) -> Double? {
+        let code = "\(position.market == "sh" ? "sh" : "sz")\(position.code)"
+        guard let quote = positionQuotes.first(where: { $0.code == code }),
+              quote.price > 0,
+              quote.prevClose > 0 else { return nil }
+        return (quote.price - quote.prevClose) * position.shares
     }
 
     var selectedQuote: StockQuote? {
@@ -127,6 +147,13 @@ final class AppState: ObservableObject {
         saveConfig()
     }
 
+    func updateLLMSettings(_ block: (inout LLMSettings) -> Void) {
+        var c = config
+        block(&c.llm)
+        config = c
+        saveConfig()
+    }
+
     func addPosition(_ position: PortfolioPosition) {
         var c = config
         if let idx = c.positions.firstIndex(where: { $0.code == position.code && $0.market == position.market }) {
@@ -179,6 +206,57 @@ final class AppState: ObservableObject {
 
     func updateSelectedSectorKind(_ kind: SectorKind) {
         selectedSectorKind = kind
+    }
+
+    // MARK: - Ranking Strategies
+
+    var selectedStrategy: RankingStrategy? {
+        config.rankingStrategies.first { $0.id == config.selectedStrategyID }
+            ?? config.rankingStrategies.first
+    }
+
+    func selectStrategy(_ id: String) {
+        var c = config
+        c.selectedStrategyID = id
+        config = c
+        saveConfig()
+    }
+
+    func setDefaultStrategy(_ id: String) {
+        var c = config
+        c.rankingStrategies = c.rankingStrategies.map { s in
+            var copy = s
+            copy.isDefault = (s.id == id)
+            return copy
+        }
+        c.selectedStrategyID = id
+        config = c
+        saveConfig()
+    }
+
+    func upsertStrategy(_ strategy: RankingStrategy) {
+        var c = config
+        if let idx = c.rankingStrategies.firstIndex(where: { $0.id == strategy.id }) {
+            c.rankingStrategies[idx] = strategy
+        } else {
+            c.rankingStrategies.append(strategy)
+        }
+        config = c
+        saveConfig()
+    }
+
+    func removeStrategy(_ id: String) {
+        var c = config
+        guard c.rankingStrategies.count > 1 else { return }
+        c.rankingStrategies.removeAll { $0.id == id }
+        if c.selectedStrategyID == id, let first = c.rankingStrategies.first {
+            c.selectedStrategyID = first.id
+            if !c.rankingStrategies.contains(where: { $0.isDefault }) {
+                c.rankingStrategies[c.rankingStrategies.startIndex].isDefault = true
+            }
+        }
+        config = c
+        saveConfig()
     }
 
     func saveConfig() {

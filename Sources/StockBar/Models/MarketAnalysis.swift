@@ -235,6 +235,12 @@ struct ETFQuote: Identifiable {
     let price: Double
     let changePct: Double
     let amount: Double
+    /// 估算份额变化（万份）：东财 fund_etf_scale_sse / akshare 口径。
+    let sharesChangeWan: Double?
+    /// 估算净流入金额（元）：价格 × 份额变化。
+    let netInflowYuan: Double?
+    /// 是否属于重点跟踪宽基（汇金常买的 510300 / 510050 / 159915 / 588000 等）。
+    let isKeyBroad: Bool
 }
 
 struct USSectorQuote: Identifiable {
@@ -281,11 +287,35 @@ struct StockResearchSummary: Identifiable {
 
 struct StockHistoryPoint: Identifiable {
     let date: String
+    let open: Double?
+    let high: Double?
+    let low: Double?
     let close: Double
+    let volume: Double?
     let changePct: Double?
     let amount: Double?
 
     var id: String { date }
+
+    init(
+        date: String,
+        open: Double? = nil,
+        high: Double? = nil,
+        low: Double? = nil,
+        close: Double,
+        volume: Double? = nil,
+        changePct: Double? = nil,
+        amount: Double? = nil
+    ) {
+        self.date = date
+        self.open = open
+        self.high = high
+        self.low = low
+        self.close = close
+        self.volume = volume
+        self.changePct = changePct
+        self.amount = amount
+    }
 }
 
 struct StockDetailResearch: Identifiable {
@@ -641,6 +671,14 @@ struct MarketAnalysis {
     let globalHistories: [GlobalMarketHistory]
     let shortTermEmotion: ShortTermEmotion
     let globalMarkets: [GlobalMarketQuote]
+    /// 北向资金（沪深港通）分钟级 + 日级快照。
+    let crossBorderFlow: CrossBorderFlowSnapshot
+    /// 两融余额与净买入概览。
+    let marginOverview: MarginOverviewSnapshot
+    /// 龙虎榜：上榜个股 + 机构/游资动向。
+    let dragonTiger: DragonTigerSnapshot
+    /// 国家队信号：十大持有人关键词匹配 + 估算加减仓。
+    let nationalTeam: NationalTeamSnapshot
     let sourceStatuses: [DataSourceStatus]
     let updatedAt: Date?
 
@@ -960,6 +998,10 @@ struct MarketAnalysis {
         globalHistories: [],
         shortTermEmotion: .empty,
         globalMarkets: [],
+        crossBorderFlow: .empty,
+        marginOverview: .empty,
+        dragonTiger: .empty,
+        nationalTeam: .empty,
         sourceStatuses: [.waiting],
         updatedAt: nil
     )
@@ -988,6 +1030,10 @@ struct MarketAnalysis {
         globalHistories: [GlobalMarketHistory],
         shortTermEmotion: ShortTermEmotion?,
         globalMarkets: [GlobalMarketQuote],
+        crossBorderFlow: CrossBorderFlowSnapshot = .empty,
+        marginOverview: MarginOverviewSnapshot = .empty,
+        dragonTiger: DragonTigerSnapshot = .empty,
+        nationalTeam: NationalTeamSnapshot = .empty,
         sourceStatuses: [DataSourceStatus]
     ) -> MarketAnalysis {
         let allSectors = industrySectors + conceptSectors
@@ -1030,6 +1076,10 @@ struct MarketAnalysis {
             globalHistories: globalHistories,
             shortTermEmotion: emotion,
             globalMarkets: globalMarkets,
+            crossBorderFlow: crossBorderFlow,
+            marginOverview: marginOverview,
+            dragonTiger: dragonTiger,
+            nationalTeam: nationalTeam,
             sourceStatuses: sourceStatuses,
             updatedAt: Date()
         )
@@ -1186,4 +1236,137 @@ private func maxDrawdown(_ values: [Double]) -> Double? {
         worst = min(worst, (value - peak) / peak * 100)
     }
     return worst
+}
+
+// MARK: - 北向资金（沪深港通）
+
+struct CrossBorderFlowSnapshot {
+    /// 沪股通当日净买入（元）
+    let shNetBuy: Double
+    /// 深股通当日净买入（元）
+    let szNetBuy: Double
+    /// 北向合计当日净买入（元）
+    let totalNetBuy: Double
+    /// 近 5 日北向累计净买入（元）
+    let totalNetBuy5d: Double
+    /// 沪深 300 当日成交额（元），用于估算参与度
+    let top300Turnover: Double
+    /// 北向持股占比估算 Top10：code / name / netBuyYuan
+    let topHoldings: [(code: String, name: String, netBuyYuan: Double)]
+    /// 数据备注，例如 "HKEX 延迟15m" / "分钟级实时"
+    let updatedNote: String
+
+    static let empty = CrossBorderFlowSnapshot(
+        shNetBuy: 0, szNetBuy: 0, totalNetBuy: 0, totalNetBuy5d: 0,
+        top300Turnover: 0, topHoldings: [], updatedNote: "等待北向数据"
+    )
+}
+
+// MARK: - 两融余额
+
+struct MarginOverviewSnapshot {
+    /// 两融余额（元）
+    let balance: Double
+    /// 当日融资净买入（元）
+    let netBuy: Double
+    /// 融券余额（元）
+    let shortBalance: Double
+    /// 融资买入占两市成交比
+    let buyToTurnoverRatio: Double
+    /// 分板块：沪/深/科创/创业
+    let byBoard: [(name: String, balance: Double, netBuy: Double)]
+    /// 近 5 日余额变化
+    let balanceChange5d: Double
+    /// 备注
+    let updatedNote: String
+
+    static let empty = MarginOverviewSnapshot(
+        balance: 0, netBuy: 0, shortBalance: 0, buyToTurnoverRatio: 0,
+        byBoard: [], balanceChange5d: 0, updatedNote: "等待两融数据"
+    )
+}
+
+// MARK: - 龙虎榜
+
+struct DragonTigerStock: Identifiable, Hashable {
+    let id: String
+    let code: String
+    let name: String
+    let changePct: Double
+    /// 上榜理由（日涨幅偏离、连续三日、换手率、振幅等）
+    let reason: String
+    /// 机构席位净买入（元）
+    let institutionalNetBuy: Double
+    /// 营业部（游资）净买入（元）
+    let retailNetBuy: Double
+    /// 龙虎榜成交额（元）
+    let tigerAmount: Double
+    /// 著名游资席位名，可选
+    let hotSeats: [String]
+}
+
+struct DragonTigerSnapshot {
+    let stocks: [DragonTigerStock]
+    /// 机构席位总净买入（元）
+    let institutionalNetBuy: Double
+    /// 游资/营业部总净买入（元）
+    let retailNetBuy: Double
+    /// 上榜股中涨停数量
+    let limitUpCount: Int
+    /// 数据日期（东财通常 T+1 或盘后更新）
+    let tradeDate: String
+    /// 备注
+    let updatedNote: String
+
+    static let empty = DragonTigerSnapshot(
+        stocks: [], institutionalNetBuy: 0, retailNetBuy: 0,
+        limitUpCount: 0, tradeDate: "", updatedNote: "等待龙虎榜数据"
+    )
+}
+
+// MARK: - 国家队 ETF / 重仓信号
+
+enum NationalTeamHolderKeyword: String, CaseIterable {
+    case huijin = "中央汇金"
+    case securitiesFinance = "证券金融"
+    case socialSecurity = "社保基金"
+    case pension = "基本养老"
+    case stateCsg = "中国证券"
+
+    var displayName: String { rawValue }
+}
+
+struct NationalTeamETFHolder: Identifiable, Hashable {
+    let id: String
+    let code: String
+    let name: String
+    /// 匹配到的关键词类别
+    let keyword: NationalTeamHolderKeyword
+    /// 估算当季持仓变动（万股）
+    let positionChangeWan: Double
+    /// 估算最新持仓市值（万元）
+    let positionValueWan: Double
+    /// 估算当季净买入（元），可用于排序
+    let estimatedNetBuyYuan: Double
+    /// 事件标签：加仓 / 减仓 / 新进 / 退出 / 不变
+    let actionLabel: String
+    /// 报告期，如 "2026Q2"
+    let reportPeriod: String
+}
+
+struct NationalTeamSnapshot {
+    let keyETFs: [NationalTeamETFHolder]
+    /// 当季估算国家队在宽基 ETF 的净买入（元）
+    let etfNetBuyEstimate: Double
+    /// 信号强度 0-100：由加仓数量、金额、关键词优先级综合
+    let signalScore: Int
+    /// 综合标签，如"汇金连续 3 季度加仓 300ETF"
+    let summary: String
+    /// 备注
+    let updatedNote: String
+
+    static let empty = NationalTeamSnapshot(
+        keyETFs: [], etfNetBuyEstimate: 0, signalScore: 0,
+        summary: "等待十大流通股东季报", updatedNote: "等待国家队数据"
+    )
 }

@@ -53,6 +53,16 @@ struct MenuBarContentView: View {
                 Divider()
             }
 
+            if state.selectedPanel == .watchlist, !state.config.positions.isEmpty {
+                PortfolioSummaryView(
+                    positions: state.config.positions,
+                    dailyProfit: { state.dailyProfit(for: $0) },
+                    totalDailyProfit: state.positionDailyProfit
+                )
+
+                Divider()
+            }
+
             if state.selectedPanel == .watchlist {
                 ScrollView {
                     VStack(spacing: 6) {
